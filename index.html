@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Clip Splitter</title>
+<style>
+:root{--bg:#f6f5f2;--card:#fff;--ink:#17171a;--mute:#6b6b73;--line:#e3e1dc;--acc:#ff3d6e;--acc2:#6d4aff;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121214;--card:#1d1d21;--ink:#f2f2f4;--mute:#9a9aa3;--line:#2c2c32;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#121214;--card:#1d1d21;--ink:#f2f2f4;--mute:#9a9aa3;--line:#2c2c32;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:720px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:26px;margin:8px 0 4px;letter-spacing:-.02em}
+h1 span{background:linear-gradient(90deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:var(--mute);margin:0 0 20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+.card h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute);margin:0 0 12px}
+.drop{display:block;border:2px dashed var(--line);border-radius:12px;padding:22px;text-align:center;cursor:pointer;color:var(--mute)}
+.drop strong{display:block;color:var(--ink)}
+.drop input{display:none}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.chip{flex:1 1 auto;min-width:64px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;cursor:pointer;text-align:center}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+label.f{display:block;font-size:14px;margin:12px 0 6px;color:var(--mute)}
+select{width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit}
+.go{width:100%;padding:15px;border:0;border-radius:12px;background:linear-gradient(90deg,var(--acc),var(--acc2));color:#fff;font:600 17px inherit;font-family:inherit;cursor:pointer}
+.go:disabled{opacity:.45;cursor:not-allowed}
+.bar{height:8px;background:var(--line);border-radius:99px;overflow:hidden;margin:12px 0 6px}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--acc),var(--acc2));transition:width .2s}
+.note{font-size:13px;color:var(--mute);margin:8px 0 0}
+.info{font-size:14px;margin-top:10px;color:var(--mute)}
+#clips{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.clip{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--bg)}
+.clip video{width:100%;aspect-ratio:9/16;display:block;background:#000}
+.clip div{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;font-size:13px;gap:6px}
+.clip button{border:0;background:var(--ink);color:var(--bg);border-radius:8px;padding:6px 10px;font:inherit;cursor:pointer}
+.hide{display:none}
+#stage{position:fixed;left:0;top:0;width:4px;height:4px;overflow:hidden;opacity:.02;pointer-events:none;z-index:-1}#stage video{width:4px;height:4px}
+textarea{width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:13px/1.4 ui-monospace,monospace;resize:vertical}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.js"></script>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#121214">
+<link rel="apple-touch-icon" href="icon-192.png">
+</head>
+<body>
+<main>
+  <h1>Clip <span>Splitter</span></h1>
+  <p class="sub">Turn one long video into vertical clips for TikTok and Reels, with optional gameplay underneath. Everything runs in your browser; nothing is uploaded.</p>
+
+  <div class="card">
+    <h2>1 · Your video</h2>
+    <label class="drop"><strong id="mainName">Choose a video</strong><span>MP4, MOV or WebM</span><input id="mainFile" type="file" accept="video/*"></label>
+    <div class="info" id="mainInfo"></div>
+  </div>
+
+  <div class="card">
+    <h2>2 · Clip length</h2>
+    <div class="row" id="lens"></div>
+    <label class="f" for="frame">Framing</label>
+    <select id="frame"><option value="fill">Crop to fill</option><option value="fit">Fit whole frame</option></select>
+  </div>
+
+  <div class="card">
+    <h2>3 · Keep them watching</h2>
+    <div class="row" id="modes">
+      <button class="chip on" data-m="none">No gameplay</button>
+      <button class="chip" data-m="file">My gameplay</button>
+    </div>
+    <label class="drop hide" id="gpBox" style="margin-top:12px"><strong id="gpName">Choose gameplay footage</strong><span>Subway Surfers, Minecraft parkour, anything you have the rights to use</span><input id="gpFile" type="file" accept="video/*"></label>
+    <p class="note">Gameplay goes in the bottom half, your video on top. Its audio is left out.</p>
+  </div>
+
+  <div class="card">
+    <h2>4 · Captions</h2>
+    <div class="row" id="capModes"><button class="chip on" data-c="0">Off</button><button class="chip" data-c="1">On</button></div>
+    <div id="capBox" class="hide">
+      <label class="f" for="lang">Spoken language (sets spelling check, text direction and line breaks)</label>
+      <select id="lang"></select>
+      <label class="drop" style="margin-top:12px"><strong id="capName">Load subtitles (.srt or .vtt)</strong><span>Speech recognition can’t run inside this page, so bring a subtitle file, for example from YouTube, CapCut or Whisper.</span><input id="capFile" type="file" accept=".srt,.vtt,.txt"></label>
+      <label class="f" for="capText">…or paste or edit them here</label>
+      <textarea id="capText" rows="6" spellcheck="true" placeholder="1&#10;00:00:01,000 --> 00:00:03,500&#10;Your first line"></textarea>
+      <button class="chip" id="fix" style="width:100%;margin-top:8px">Check spelling with Claude</button>
+      <div class="info" id="capInfo"></div>
+      <div class="two"><div><label class="f" for="capSize">Size</label><select id="capSize"><option value="40">Small</option><option value="52" selected>Medium</option><option value="66">Large</option></select></div>
+      <div><label class="f" for="capPos">Position</label><select id="capPos"><option value="mid">Middle</option><option value="low">Lower third</option></select></div></div>
+    </div>
+  </div>
+
+  <button class="go" id="go" disabled>Make clips</button>
+  <div id="prog" class="hide">
+    <div class="bar"><i id="barFill"></i></div>
+    <div class="note" id="progText"></div>
+  </div>
+  <p class="note">Clips render faster than real time, several at once. Keep this tab open and visible until they finish.</p>
+
+  <div class="card hide" id="results" style="margin-top:14px"><h2>Your clips</h2><div id="clips"></div></div>
+</main>
+
+<div id="stage"><video id="mv" playsinline preload="auto"></video><video id="gv" playsinline muted loop preload="auto"></video></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const W=720,H=1280;
+let mainFileObj=null,mainURL=null,gpURL=null,mode='none',len=30,busy=false,dl=null;
+const mv=$('mv'),gv=$('gv');
+
+[15,30,45,60,90].forEach(s=>{
+  const b=document.createElement('button');b.className='chip'+(s===len?' on':'');b.textContent=s+'s';
+  b.onclick=()=>{len=s;[...$('lens').children].forEach(c=>c.classList.toggle('on',c===b));upd()};
+  $('lens').appendChild(b);
+});
+$('modes').onclick=e=>{
+  const b=e.target.closest('.chip');if(!b)return;
+  mode=b.dataset.m;[...$('modes').children].forEach(c=>c.classList.toggle('on',c===b));
+  $('gpBox').classList.toggle('hide',mode!=='file');upd();
+};
+const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+function upd(){
+  const ok=mv.src&&isFinite(mv.duration)&&(mode!=='file'||gpURL)&&!busy;
+  $('go').disabled=!ok;
+  if(mv.src&&isFinite(mv.duration)){
+    const n=Math.ceil((mv.duration-0.5)/len);
+    $('mainInfo').textContent='Length '+fmt(mv.duration)+' → about '+n+' clip'+(n===1?'':'s')+' of '+len+'s';
+  }
+}
+$('mainFile').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  if(mainURL)URL.revokeObjectURL(mainURL);
+  mainFileObj=f;mainURL=URL.createObjectURL(f);mv.src=mainURL;$('mainName').textContent=f.name;
+  $('mainInfo').textContent='Reading video…';
+};
+mv.onloadedmetadata=upd;
+mv.onerror=()=>{$('mainInfo').textContent='This browser can’t read that file. Try an MP4 (H.264) or WebM.'};
+$('gpFile').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  if(gpURL)URL.revokeObjectURL(gpURL);
+  gpURL=URL.createObjectURL(f);gv.src=gpURL;$('gpName').textContent=f.name;upd();
+};
+
+// ---- drawing helpers
+function cover(ctx,v,x,y,w,h){
+  const vw=v.videoWidth,vh=v.videoHeight;if(!vw)return;
+  const s=Math.max(w/vw,h/vh),sw=w/s,sh=h/s;
+  ctx.drawImage(v,(vw-sw)/2,(vh-sh)/2,sw,sh,x,y,w,h);
+}
+function contain(ctx,v,x,y,w,h){
+  const vw=v.videoWidth,vh=v.videoHeight;if(!vw)return;
+  const s=Math.min(w/vw,h/vh),dw=vw*s,dh=vh*s;
+  ctx.drawImage(v,x+(w-dw)/2,y+(h-dh)/2,dw,dh);
+}
+const FPS=30,RATE=2,CJK=['ja','zh'],RTL=['ar','he','fa','ur'];
+const LANGS=[['en','English'],['es','Español'],['fr','Français'],['de','Deutsch'],['it','Italiano'],['pt','Português'],['nl','Nederlands'],['sv','Svenska'],['pl','Polski'],['tr','Türkçe'],['ru','Русский'],['uk','Українська'],['el','Ελληνικά'],['ar','العربية'],['he','עברית'],['fa','فارسی'],['ur','اردو'],['hi','हिन्दी'],['bn','বাংলা'],['th','ไทย'],['vi','Tiếng Việt'],['id','Bahasa Indonesia'],['ja','日本語'],['ko','한국어'],['zh','中文']];
+LANGS.forEach(([c,n])=>{const o=document.createElement('option');o.value=c;o.textContent=n;$('lang').appendChild(o)});
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const seek=(v,t)=>new Promise(r=>{let d=false;const f=()=>{if(!d){d=true;v.removeEventListener('seeked',f);r()}};v.addEventListener('seeked',f);v.currentTime=t;setTimeout(f,1500)});
+let abuf=null,cues=[],capOn=false;
+async function loadAudio(){
+  abuf=null;
+  try{const ac=new AudioContext();abuf=await ac.decodeAudioData(await mainFileObj.arrayBuffer());ac.close()}catch(e){abuf=null}
+}
+// ---- captions
+const tsec=x=>x.trim().replace(',','.').split(':').map(Number).reduce((a,v)=>a*60+v,0);
+function parseSubs(txt){
+  const out=[];
+  txt.replace(/\r/g,'').split(/\n{2,}/).forEach(b=>{
+    const L=b.split('\n'),i=L.findIndex(l=>l.includes('-->'));if(i<0)return;
+    const [s,e]=L[i].split('-->');
+    out.push({s:tsec(s),e:tsec(e.trim().split(' ')[0]),t:L.slice(i+1).join(' ').replace(/<[^>]+>/g,'').trim()});
+  });
+  return out.filter(c=>c.t&&isFinite(c.s)&&isFinite(c.e));
+}
+function setCues(){
+  cues=parseSubs($('capText').value);
+  $('capInfo').textContent=cues.length?cues.length+' captions loaded':($('capText').value.trim()?'No timed captions found. Use SRT or VTT format.':'');
+}
+$('capModes').onclick=e=>{
+  const b=e.target.closest('.chip');if(!b)return;
+  capOn=b.dataset.c==='1';[...$('capModes').children].forEach(c=>c.classList.toggle('on',c===b));
+  $('capBox').classList.toggle('hide',!capOn);
+};
+$('capText').oninput=setCues;
+$('capFile').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  $('capName').textContent=f.name;$('capText').value=await f.text();setCues();
+};
+$('fix').onclick=async()=>{
+  const txt=$('capText').value.trim();if(!txt)return;
+  $('fix').disabled=true;$('capInfo').textContent='Checking spelling…';
+  try{
+    const sm=window.claude?await claude.use('sample'):null;
+    if(!sm)throw new Error('Claude isn’t available in this view.');
+    const nm=$('lang').selectedOptions[0].textContent;
+    const r=await sm('You proofread subtitles written in '+nm+' (language code '+$('lang').value+'). Fix spelling, accents and diacritics, capitalization and punctuation only. Do NOT translate, merge, split or reorder cues, and keep every cue number and timestamp line exactly as it is. Return only the corrected subtitle file, no commentary.\n\n'+txt);
+    $('capText').value=r.text.replace(/^```\w*\n?/,'').replace(/```\s*$/,'').trim();setCues();
+    $('capInfo').textContent+=' · spelling checked';
+  }catch(e){$('capInfo').textContent='Spell check failed: '+(e.message||e.code||e)}
+  $('fix').disabled=false;
+};
+function drawCap(ctx,t,lang,pos,fs){
+  const c=cues.find(c=>t>=c.s&&t<c.e);if(!c)return;
+  const cj=CJK.includes(lang),maxW=W-90,lines=[];
+  ctx.font='800 '+fs+'px "Noto Sans",system-ui,"Segoe UI",Roboto,sans-serif';
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.direction=RTL.includes(lang)?'rtl':'ltr';ctx.lineJoin='round';
+  let cur='';
+  for(const u of (cj?[...c.t]:c.t.split(/\s+/))){const x=cur?cur+(cj?'':' ')+u:u;if(ctx.measureText(x).width>maxW&&cur){lines.push(cur);cur=u}else cur=x}
+  lines.push(cur);
+  const lh=fs*1.25,y0=(pos==='mid'?H/2:H*.8)-(lines.length-1)*lh/2;
+  ctx.lineWidth=fs*.22;ctx.strokeStyle='#000';ctx.fillStyle='#fff';
+  lines.forEach((l,i)=>{ctx.strokeText(l,W/2,y0+i*lh);ctx.fillText(l,W/2,y0+i*lh)});
+}
+// ---- rendering (plays the source faster than real time and encodes every frame shown)
+function mkVid(src,loop){
+  const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';v.loop=loop;v.src=src;$('stage').appendChild(v);
+  return new Promise(r=>{v.onloadedmetadata=()=>r(v)});
+}
+const PR=[];
+async function renderClip(a,b,w,idx,count){
+  const {v,g,cv,ctx}=w,split=!!g,draw=$('frame').value==='fit'?contain:cover;
+  const lang=$('lang').value,cap=capOn&&cues.length,pos=$('capPos').value,fs=+$('capSize').value;
+  const sr=abuf?abuf.sampleRate:48000;
+  const target=new Mp4Muxer.ArrayBufferTarget();
+  const muxer=new Mp4Muxer.Muxer({target,fastStart:'in-memory',video:{codec:'avc',width:W,height:H},...(abuf?{audio:{codec:'aac',numberOfChannels:2,sampleRate:sr}}:{})});
+  let err=null;
+  const ve=new VideoEncoder({output:(c,m)=>muxer.addVideoChunk(c,m),error:e=>err=e});
+  ve.configure({codec:'avc1.4d0028',width:W,height:H,bitrate:4e6,framerate:FPS});
+  let ae=null,ch0,ch1;
+  if(abuf){
+    ae=new AudioEncoder({output:(c,m)=>muxer.addAudioChunk(c,m),error:e=>err=e});
+    ae.configure({codec:'mp4a.40.2',sampleRate:sr,numberOfChannels:2,bitrate:128000});
+    ch0=abuf.getChannelData(0);ch1=abuf.numberOfChannels>1?abuf.getChannelData(1):ch0;
+  }
+  const s0=Math.floor(a*sr),s1=abuf?Math.min(Math.floor(b*sr),abuf.length):0,secs=Math.ceil(b-a);
+  let aSec=0;
+  const pushAudio=upto=>{
+    if(!ae)return;
+    while(aSec<upto&&aSec<secs){
+      const s=s0+aSec*sr,n=Math.min(sr,s1-s);if(n<=0){aSec=secs;break}
+      const d=new Float32Array(n*2);d.set(ch0.subarray(s,s+n),0);d.set(ch1.subarray(s,s+n),n);
+      const ad=new AudioData({format:'f32-planar',sampleRate:sr,numberOfFrames:n,numberOfChannels:2,timestamp:Math.round(aSec*1e6),data:d});
+      ae.encode(ad);ad.close();aSec++;
+    }
+  };
+  await seek(v,a);
+  if(split){await seek(g,Math.random()*g.duration);g.playbackRate=RATE;g.play()}
+  v.playbackRate=RATE;
+  let last=-1,lastKey=-9,started=false;
+  await new Promise((res,rej)=>{
+    const wd=setTimeout(()=>{if(!started)rej(new Error('Video frames didn’t start. Keep this tab visible and try again.'))},5000);
+    const cb=async(now,meta)=>{
+      try{
+        started=true;const rel=meta.mediaTime-a;
+        if(meta.mediaTime>=b-0.02||v.ended){clearTimeout(wd);res();return}
+        if(err)throw err;
+        if(rel>last+0.001){
+          pushAudio(rel+1);
+          ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
+          if(split){draw(ctx,v,0,0,W,H/2);cover(ctx,g,0,H/2,W,H/2)}else draw(ctx,v,0,0,W,H);
+          if(cap)drawCap(ctx,meta.mediaTime,lang,pos,fs);
+          const f=new VideoFrame(cv,{timestamp:Math.round(Math.max(0,rel)*1e6)});
+          const key=rel-lastKey>=1;if(key)lastKey=rel;
+          ve.encode(f,{keyFrame:key});f.close();last=rel;
+        }
+        PR[idx]=Math.min(1,rel/(b-a));
+        $('barFill').style.width=(PR.reduce((s,x)=>s+x,0)/count*100)+'%';
+        if(ve.encodeQueueSize>6){v.pause();if(split)g.pause();while(ve.encodeQueueSize>2)await sleep(5);v.play();if(split)g.play()}
+        v.requestVideoFrameCallback(cb);
+      }catch(e){clearTimeout(wd);rej(e)}
+    };
+    v.requestVideoFrameCallback(cb);v.play();
+  });
+  v.pause();if(split)g.pause();
+  pushAudio(secs);
+  await ve.flush();if(ae)await ae.flush();
+  if(err)throw err;
+  muxer.finalize();PR[idx]=1;
+  return {blob:new Blob([target.buffer],{type:'video/mp4'}),ext:'mp4'};
+}
+
+$('go').onclick=async()=>{
+  if(busy)return;busy=true;$('go').disabled=true;
+  $('prog').classList.remove('hide');$('results').classList.remove('hide');$('clips').innerHTML='';$('barFill').style.width='0';
+  const made=[];
+  try{
+    if(!window.VideoEncoder||!window.AudioEncoder||!window.Mp4Muxer||!('requestVideoFrameCallback' in HTMLVideoElement.prototype))throw new Error('This browser can’t render clips. Try a recent Chrome, Edge or Safari.');
+    if(!dl&&window.claude){try{dl=await claude.use('downloads')}catch(e){}}
+    $('progText').textContent='Reading audio…';await loadAudio();
+    const dur=mv.duration,segs=[];
+    for(let s=0;s<dur-0.5;s+=len){if(dur-s>=2)segs.push([s,Math.min(s+len,dur)])}
+    const nW=Math.min(segs.length,(navigator.hardwareConcurrency||4)>=8?3:2),ws=[];
+    for(let k=0;k<nW;k++){
+      const cv=document.createElement('canvas');cv.width=W;cv.height=H;
+      ws.push({v:await mkVid(mainURL,false),g:mode==='file'?await mkVid(gpURL,true):null,cv,ctx:cv.getContext('2d')});
+    }
+    PR.length=0;segs.forEach((_,i)=>PR[i]=0);
+    $('progText').textContent='Rendering '+segs.length+' clip'+(segs.length===1?'':'s')+', '+nW+' at a time at up to '+RATE+'× speed each…';
+    let next=0;
+    await Promise.all(ws.map(async w=>{while(next<segs.length){const i=next++;made[i]=await renderClip(segs[i][0],segs[i][1],w,i,segs.length)}}));
+    made.forEach((r,i)=>addClip(r,i+1,segs[i][0],segs[i][1]));
+    $('barFill').style.width='100%';
+    $('progText').textContent='Done: '+segs.length+' clip'+(segs.length===1?'':'s')+' ready.'+(abuf?'':' (No audio: this file’s sound couldn’t be read.)')+(capOn&&!cues.length?' (No captions were added because none were loaded.)':'');
+  }catch(e){$('progText').textContent='Something went wrong: '+(e.message||e)}
+  [...$('stage').querySelectorAll('video')].forEach(x=>{if(x!==mv&&x!==gv){x.removeAttribute('src');x.remove()}});
+  busy=false;upd();
+};
+
+function addClip(r,n,a,b){
+  const url=URL.createObjectURL(r.blob),d=document.createElement('div');d.className='clip';
+  const v=document.createElement('video');v.src=url;v.controls=true;v.playsInline=true;
+  const row=document.createElement('div');
+  const lab=document.createElement('span');lab.textContent='Part '+n+' · '+fmt(a)+'–'+fmt(b);
+  const btn=document.createElement('button');btn.textContent='Save';
+  btn.onclick=async()=>{
+    const name='part-'+String(n).padStart(2,'0')+'.'+r.ext;
+    if(dl){try{await dl.save({filename:name,data:r.blob})}catch(e){if(e&&e.code!=='declined')btn.textContent='Press and hold video'}}
+    else{const x=document.createElement('a');x.href=url;x.download=name;x.click()}
+  };
+  row.append(lab,btn);d.append(v,row);$('clips').appendChild(d);
+}
+if(!window.claude)$('fix').classList.add('hide');
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
